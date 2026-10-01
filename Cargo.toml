@@ -9,6 +9,7 @@ codegen-units = 1
 strip = "symbols"
 
 [dependencies]
+basic-toml = { version = "0.1.10", default-features = false }
 ctrlc = { version = "3.5.2", features = ["termination"] }
 hyprland = { version = "0.4.0-beta.3", default-features = false, features = [
   "listener",
@@ -16,3 +17,4 @@ hyprland = { version = "0.4.0-beta.3", default-features = false, features = [
 systemd = { version = "0.11.1", default-features = false, features = [
   "journal",
 ] }
+xdg = { version = "3.0.0", default-features = false }
