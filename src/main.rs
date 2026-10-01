@@ -1,17 +1,11 @@
-use std::{
-    fs, io, process,
-    sync::{LazyLock, Mutex},
-    thread,
-    time::Duration,
-};
+use std::process;
 
 use hyprland::{data::Client, event_listener, shared::HyprDataActiveOptional};
 use systemd::sd_journal_log;
 
-enum OP {
-    Boost,
-    Revert,
-}
+use crate::boost::{Op, PREVIOUS_PID, write_cgroup};
+#[cfg(debug_assertions)]
+use crate::config::CONFIG;
 
 struct ValueString {
     boost: Vec<String>,
@@ -56,12 +50,19 @@ static VALUES: LazyLock<ValueString> = LazyLock::new(|| {
     }
     ValueString { boost, revert }
 });
+mod boost;
+mod config;
+#[cfg(debug_assertions)]
+mod debug;
 
 fn main() {
-    ctrlc::set_handler(|| {
-        if let Ok(prev_lock) = PREVIOUS.lock() {
+    #[cfg(debug_assertions)]
+    dbg!(&CONFIG);
+
+    ctrlc::set_handler(move || {
+        if let Ok(prev_lock) = PREVIOUS_PID.lock() {
             if let Some(previous) = *prev_lock {
-                write_cgroup_dmem(previous, OP::Revert);
+                write_cgroup(previous, Op::Revert);
             } else {
                 sd_journal_log!(3, "Failed to revert previous PID dmem.low value").unwrap_or(());
             }
@@ -74,7 +75,6 @@ fn main() {
     .expect("Failed to register interrupt handler");
 
     let mut el = event_listener::EventListener::new();
-
     el.add_active_window_changed_handler(move |_w| {
         if let Ok(mut prev_lock) = PREVIOUS.lock() {
             match Client::get_active() {
@@ -108,58 +108,14 @@ fn main() {
             sd_journal_log!(4, "Failed to acquire lock on previous boosted pid").unwrap_or(());
         }
     });
-
     el.start_listener()
         .inspect_err(|e| {
             sd_journal_log!(3, "{e}").unwrap_or(());
         })
         .expect("Failed to start event listener");
 
-    if let Ok(Some(prev)) = PREVIOUS.lock().map(|p| *p) {
-        write_cgroup_dmem(prev, OP::Revert);
-    }
-}
-
-fn write_cgroup_dmem(pid: i32, op: OP) {
-    match systemd::login::get_cgroup(Some(pid)) {
-        Ok(service) => {
-            let path = format!("/sys/fs/cgroup{}/dmem.low", service);
-            if path.contains("app.slice") {
-                // dmemcg-booster might not be ready yet so retry few times before logging an error
-                let mut retry = 0;
-                let res = loop {
-                    let write: io::Result<()> = match op {
-                        OP::Boost => &VALUES.boost,
-                        OP::Revert => &VALUES.revert,
-                    }
-                    .iter()
-                    .try_for_each(|value| fs::write(&path, value));
-
-                    retry += 1;
-                    if retry >= RETRY_COUNT || write.is_ok() {
-                        break write;
-                    }
-                    sd_journal_log!(
-                        5,
-                        "Could not write to dmem.low. Retrying {retry} / {RETRY_COUNT}."
-                    )
-                    .unwrap_or(());
-                    thread::sleep(SLEEP_DURATION);
-                };
-                if let Err(err) = res {
-                    sd_journal_log!(3, "Error: {err} for path: {path}.").unwrap_or(());
-                };
-            }
-        }
-        Err(e) => {
-            // Skip writing to journal when previous process no longer exists.
-            if !e.to_string().contains("No such process") {
-                sd_journal_log!(
-                    4,
-                    "Error when trying to find cgroup by pid: {pid} with error: {e}"
-                )
-                .unwrap_or(());
-            }
-        }
+    if let Ok(Some(prev)) = PREVIOUS_PID.lock().map(|p| *p) {
+        write_cgroup(prev, Op::Revert);
+        process::exit(0);
     }
 }
