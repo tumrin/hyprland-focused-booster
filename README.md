@@ -83,4 +83,5 @@ cpu_boost = false # Enable CPU prioritization for focused application
 cpu_boost_value = 10000 # CPU weight value. Higher means more prioritization. Values between 100 and 10000 (inclusive)
 ram_boost = false # Enable RAM prioritization for focused application.
 ram_boost_value = 100.0 # Percentage of RAM prioritized for focused application. Values between 0.0 and 100.0 (inclusive)
+debug_logs = false # Enables debug logs (priority 7) to systemd journal. Defaults to true in debug builds
 ```

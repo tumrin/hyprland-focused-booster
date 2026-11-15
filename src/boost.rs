@@ -6,12 +6,10 @@ use std::{
     time::Duration,
 };
 
+use hyprland::data::Client;
 use systemd::sd_journal_log;
 
 use crate::config::CONFIG;
-#[cfg(debug_assertions)]
-use crate::debug::{Target, debug_print};
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Op {
     Boost,
@@ -76,14 +74,14 @@ static DMEM_VALUES: LazyLock<DmemValueStrings> = LazyLock::new(|| {
                         format!("{gpu} 0\n"),
                     ))
                 } else {
-                    sd_journal_log!(4, "Failed to get capacity for device: {gpu}");
+                    sd_journal_log!(4, "Failed to get capacity for device: {gpu}").unwrap_or(());
                     None
                 }
             })
             .collect();
 
     if boost.is_empty() || revert.is_empty() {
-        sd_journal_log!(3, "Could not find any GPUs");
+        sd_journal_log!(3, "Could not find any GPUs").unwrap_or(());
         process::exit(1);
     }
     DmemValueStrings { boost, revert }
@@ -109,7 +107,7 @@ static MEM_VALUES: LazyLock<MemValueStrings> = LazyLock::new(|| {
                 .to_string(),
         }
     } else {
-        sd_journal_log!(3, "Could not read memory capacity");
+        sd_journal_log!(3, "Could not read memory capacity").unwrap_or(());
         process::exit(1);
     }
 });
@@ -119,7 +117,7 @@ static CPU_VALUES: LazyLock<CpuValueStrings> = LazyLock::new(|| CpuValueStrings 
     revert: "100".to_string(),
 });
 
-type WriteFunctions = Vec<fn(&str, Op)>;
+type WriteFunctions<'a> = Vec<fn(&str, &str, Op)>;
 pub static WRITE_OPERATIONS: LazyLock<WriteFunctions> = LazyLock::new(|| {
     let mut ops: WriteFunctions = vec![];
     if CONFIG.vram_boost {
@@ -137,47 +135,43 @@ pub static WRITE_OPERATIONS: LazyLock<WriteFunctions> = LazyLock::new(|| {
     ops
 });
 
-pub static PREVIOUS_PID: Mutex<Option<i32>> = Mutex::new(None);
+pub static PREVIOUS_CLIENT: Mutex<Option<Client>> = Mutex::new(None);
 
-pub fn write_cgroup_cpu(path: &str, op: Op) {
+pub fn write_cgroup_cpu(path: &str, name: &str, op: Op) {
     let path = format!("{path}/cpu.weight");
-    let res = fs::write(
-        &path,
-        match op {
-            Op::Boost => &CPU_VALUES.boost,
-            Op::Revert => &CPU_VALUES.revert,
-        },
-    );
+    let value = match op {
+        Op::Boost => &CPU_VALUES.boost,
+        Op::Revert => &CPU_VALUES.revert,
+    };
+    let res = fs::write(&path, value);
     // There are some cases where cpu.weight does not exist for some applications
     if let Err(err) = res
         && !ACCEPTED_ERRORS.contains(&err.kind())
     {
-        sd_journal_log!(3, "Error {op} CPU: {err} for path: {path}.");
+        sd_journal_log!(3, "Error {op} CPU: {err} for path: {path}.").unwrap_or(());
+    } else if CONFIG.debug_logs {
+        sd_journal_log!(7, "{op} CPU for {name} with value: {value}.").unwrap_or(());
     }
-    #[cfg(debug_assertions)]
-    debug_print(&op, &Target::Cpu, &path);
 }
 
-pub fn write_cgroup_mem(path: &str, op: Op) {
+pub fn write_cgroup_mem(path: &str, name: &str, op: Op) {
     let path = format!("{path}/memory.low");
-    let res = fs::write(
-        &path,
-        match op {
-            Op::Boost => &MEM_VALUES.boost,
-            Op::Revert => &MEM_VALUES.revert,
-        },
-    );
+    let value = match op {
+        Op::Boost => &MEM_VALUES.boost,
+        Op::Revert => &MEM_VALUES.revert,
+    };
+    let res = fs::write(&path, value);
     // There are some cases where memory.low does not exist for some applications
     if let Err(err) = res
         && !ACCEPTED_ERRORS.contains(&err.kind())
     {
-        sd_journal_log!(3, "Error {op} MEM: {err} for path: {path}.");
+        sd_journal_log!(3, "Error {op} RAM: {err} for path: {path}.").unwrap_or(());
+    } else if CONFIG.debug_logs {
+        sd_journal_log!(7, "{op} RAM for {name} with value: {value}.").unwrap_or(());
     }
-    #[cfg(debug_assertions)]
-    debug_print(&op, &Target::Mem, &path);
 }
 
-pub fn write_cgroup_dmem(path: &str, op: Op) {
+pub fn write_cgroup_dmem(path: &str, name: &str, op: Op) {
     let path = format!("{path}/dmem.low");
     let values: &Vec<String> = match op {
         Op::Boost => &DMEM_VALUES.boost,
@@ -203,24 +197,30 @@ pub fn write_cgroup_dmem(path: &str, op: Op) {
         sd_journal_log!(
             5,
             "Could not write to dmem.low. Retrying {retry} / {RETRY_COUNT}."
-        );
+        )
+        .unwrap_or(());
         thread::sleep(RETRY_DURATION);
     };
 
     if let Err(err) = res {
-        sd_journal_log!(3, "Error {op} VRAM: {err} for path: {path}.");
+        sd_journal_log!(3, "Error {op} VRAM: {err} for path: {path}.").unwrap_or(());
+    } else if CONFIG.debug_logs {
+        let joined = values.join(", ");
+        let values = joined.trim();
+        sd_journal_log!(7, "{op} VRAM for {name} with values: {values}.").unwrap_or(());
     }
-    #[cfg(debug_assertions)]
-    debug_print(&op, &Target::Dmem, &path);
 }
 
-pub fn write_cgroup(pid: i32, op: Op) {
+pub fn write_cgroup(client: &Client, op: Op) {
+    let pid = client.pid;
+    let name = &client.initial_title;
+
     match systemd::login::get_cgroup(Some(pid)) {
         Ok(service) => {
             let path = format!("/sys/fs/cgroup{}", service);
             if path.contains("app.slice") {
                 WRITE_OPERATIONS.iter().for_each(|wo| {
-                    wo(&path, op);
+                    wo(&path, name, op);
                 });
             }
         }
@@ -230,7 +230,8 @@ pub fn write_cgroup(pid: i32, op: Op) {
                 sd_journal_log!(
                     4,
                     "Error when trying to find cgroup by pid: {pid} with error: {e}"
-                );
+                )
+                .unwrap_or(());
             }
         }
     }

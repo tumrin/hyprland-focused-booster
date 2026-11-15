@@ -10,6 +10,7 @@ const CPU_BOOST_DEFAULT: bool = false;
 const VRAM_BOOST_VALUE_DEFAULT: f32 = 100.0;
 const RAM_BOOST_VALUE_DEFAULT: f32 = 100.0;
 const CPU_BOOST_VALUE_DEFAULT: u16 = 10_000;
+const DEBUG_LOGS_DEFAULT: bool = cfg!(debug_assertions);
 
 #[serde_inline_default]
 #[derive(Serialize, Deserialize, Debug)]
@@ -26,6 +27,8 @@ pub struct Config {
     pub ram_boost_value: f32,
     #[serde_inline_default(CPU_BOOST_VALUE_DEFAULT)]
     pub cpu_boost_value: u16,
+    #[serde_inline_default(DEBUG_LOGS_DEFAULT)]
+    pub debug_logs: bool,
 }
 impl Default for Config {
     fn default() -> Self {
@@ -36,6 +39,7 @@ impl Default for Config {
             vram_boost_value: VRAM_BOOST_VALUE_DEFAULT,
             ram_boost_value: RAM_BOOST_VALUE_DEFAULT,
             cpu_boost_value: CPU_BOOST_VALUE_DEFAULT,
+            debug_logs: DEBUG_LOGS_DEFAULT,
         }
     }
 }
@@ -43,13 +47,14 @@ impl Display for Config {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(
             f,
-            "vram_boost: {}\nvram_boost_value: {}\ncpu_boost: {}\ncpu_boost_value: {}\nram_boost: {}\nram_boost_value: {}",
+            "vram_boost: {}\nvram_boost_value: {}\ncpu_boost: {}\ncpu_boost_value: {}\nram_boost: {}\nram_boost_value: {}\ndebug_logs: {}",
             self.vram_boost,
             self.vram_boost_value,
             self.cpu_boost,
             self.cpu_boost_value,
             self.ram_boost,
-            self.ram_boost_value
+            self.ram_boost_value,
+            self.debug_logs
         )
     }
 }
