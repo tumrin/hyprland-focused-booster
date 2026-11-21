@@ -1,4 +1,4 @@
-use std::{fmt::Display, fs, sync::LazyLock};
+use std::{fmt::Display, fs, io, ops::Deref, sync::LazyLock};
 
 use serde::{Deserialize, Serialize};
 use serde_inline_default::serde_inline_default;
@@ -9,11 +9,12 @@ const RAM_BOOST_DEFAULT: bool = false;
 const CPU_BOOST_DEFAULT: bool = false;
 const VRAM_BOOST_VALUE_DEFAULT: f32 = 100.0;
 const RAM_BOOST_VALUE_DEFAULT: f32 = 100.0;
-const CPU_BOOST_VALUE_DEFAULT: u16 = 10_000;
+const CPU_BOOST_VALUE_DEFAULT: i32 = 10_000;
 const DEBUG_LOGS_DEFAULT: bool = cfg!(debug_assertions);
 
 #[serde_inline_default]
-#[derive(Serialize, Deserialize, Debug)]
+#[derive(Serialize, Deserialize, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
 pub struct Config {
     #[serde_inline_default(VRAM_BOOST_DEFAULT)]
     pub vram_boost: bool,
@@ -26,7 +27,7 @@ pub struct Config {
     #[serde_inline_default(RAM_BOOST_VALUE_DEFAULT)]
     pub ram_boost_value: f32,
     #[serde_inline_default(CPU_BOOST_VALUE_DEFAULT)]
-    pub cpu_boost_value: u16,
+    pub cpu_boost_value: i32,
     #[serde_inline_default(DEBUG_LOGS_DEFAULT)]
     pub debug_logs: bool,
 }
@@ -98,28 +99,156 @@ impl Config {
 pub static CONFIG: LazyLock<Config> = LazyLock::new(|| {
     let path = xdg::BaseDirectories::new().find_config_file("hyprland-focused-booster.toml");
     if let Some(config_path) = path {
-        let config_file = fs::read_to_string(config_path);
-        match config_file {
-            Ok(config) => {
-                let toml = basic_toml::from_str::<Config>(&config);
-                let config = toml
-                    .unwrap_or_else(|e| {
-                        sd_journal_log!(3, "Error {e} when parsing config. Using default values")
-                            .unwrap_or(());
-                        Config::default()
-                    })
-                    .limit();
-                sd_journal_log!(5, "Using config from config file").unwrap_or(());
-                config
-            }
-            Err(e) => {
-                sd_journal_log!(3, "Error {e} when reading config. Using default values")
-                    .unwrap_or(());
-                Config::default()
-            }
-        }
+        let config = fs::read_to_string(config_path);
+        parse_config(config)
     } else {
         sd_journal_log!(5, "Could not find config file. Using default config").unwrap_or(());
         Config::default()
     }
 });
+
+fn parse_config(config: Result<impl Deref<Target = str>, io::Error>) -> Config {
+    match config {
+        Ok(config) => {
+            let toml = basic_toml::from_str::<Config>(&config);
+            match toml {
+                Ok(config) => {
+                    sd_journal_log!(5, "Using config from config file").unwrap_or(());
+                    config.limit()
+                }
+                Err(e) => {
+                    sd_journal_log!(3, "Error {e} when parsing config. Using default values")
+                        .unwrap_or(());
+                    Config::default()
+                }
+            }
+        }
+        Err(e) => {
+            sd_journal_log!(3, "Error {e} when reading config. Using default values").unwrap_or(());
+            Config::default()
+        }
+    }
+}
+
+#[cfg(test)]
+mod test {
+    use std::io::{self, ErrorKind};
+
+    use crate::config::{Config, parse_config};
+
+    #[test]
+    fn test_valid_config_parsing() {
+        let valid_toml = Ok(r#"
+            vram_boost = true
+            cpu_boost = true
+            ram_boost = true
+            vram_boost_value = 100
+            ram_boost_value = 100
+            cpu_boost_value = 10000
+            debug_logs = true
+        "#);
+        let assert_config = Config {
+            cpu_boost: true,
+            ram_boost: true,
+            debug_logs: true,
+            ..Config::default()
+        };
+        assert_eq!(parse_config(valid_toml), assert_config);
+    }
+    #[test]
+    fn test_partial_config_parsing() {
+        let partial_toml = Ok(r#"
+            vram_boost = true
+            vram_boost_value = 100
+            cpu_boost_value = 1000
+        "#);
+        let assert_config = Config {
+            cpu_boost_value: 1000,
+            ..Config::default()
+        };
+        assert_eq!(parse_config(partial_toml), assert_config);
+    }
+    #[test]
+    fn test_invalid_config_parsing() {
+        let invalid_toml = Ok(r#"
+            cpu_boost = 1
+            vram_boost = 10
+            vram_boost_value = false
+        "#);
+        let assert_config = Config::default();
+        assert_eq!(parse_config(invalid_toml), assert_config);
+    }
+    #[test]
+    fn test_malformed_config_parsing() {
+        let malformed_toml = Ok(r#"
+            [header
+            vram_boost_value = false
+        "#);
+        let assert_config = Config::default();
+        assert_eq!(parse_config(malformed_toml), assert_config);
+    }
+    #[test]
+    fn test_empty_config_parsing() {
+        let empty_toml = Ok(r#""#);
+        let assert_config = Config::default();
+        assert_eq!(parse_config(empty_toml), assert_config);
+    }
+    #[test]
+    fn test_error_config_parsing() {
+        let assert_config = Config::default();
+        assert_eq!(
+            parse_config(Err::<String, io::Error>(io::Error::new(
+                ErrorKind::NotFound,
+                "test error"
+            ))),
+            assert_config
+        );
+    }
+    #[test]
+    fn test_config_clamping_upper() {
+        let valid_toml = Ok(r#"
+            cpu_boost = true
+            vram_boost_value = 200
+            ram_boost_value = 200
+            cpu_boost_value = 100000
+        "#);
+        assert_eq!(
+            parse_config(valid_toml),
+            Config {
+                cpu_boost: true,
+                ..Config::default()
+            }
+        );
+    }
+    #[test]
+    fn test_config_clamping_lower() {
+        let valid_toml = Ok(r#"
+            cpu_boost = true
+            vram_boost_value = -1
+            ram_boost_value = -1
+            cpu_boost_value = -1
+        "#);
+        assert_eq!(
+            parse_config(valid_toml),
+            Config {
+                cpu_boost: true,
+                ..Config::default()
+            }
+        );
+    }
+    #[test]
+    fn test_config_clamping_nan() {
+        let valid_toml = Ok(r#"
+            cpu_boost = true
+            vram_boost_value = nan
+            ram_boost_value = inf
+        "#);
+        assert_eq!(
+            parse_config(valid_toml),
+            Config {
+                cpu_boost: true,
+                ..Config::default()
+            }
+        );
+    }
+}
