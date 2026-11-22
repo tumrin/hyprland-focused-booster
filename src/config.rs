@@ -61,10 +61,7 @@ impl Display for Config {
 }
 impl Config {
     fn limit(mut self) -> Self {
-        if !self.vram_boost_value.is_finite()
-            || self.vram_boost_value < 0.0
-            || 100.0 < self.vram_boost_value
-        {
+        if !self.vram_boost_value.is_finite() || self.vram_boost_value < 0.0 || 100.0 < self.vram_boost_value {
             sd_journal_log!(
                 4,
                 "vram_boost_value must be between 0.0 and 100.0 inclusive. Setting to 100.0"
@@ -81,10 +78,7 @@ impl Config {
             .unwrap_or(());
             self.cpu_boost_value = CPU_BOOST_VALUE_DEFAULT;
         }
-        if !self.ram_boost_value.is_finite()
-            || self.ram_boost_value < 0.0
-            || 100.0 < self.ram_boost_value
-        {
+        if !self.ram_boost_value.is_finite() || self.ram_boost_value < 0.0 || 100.0 < self.ram_boost_value {
             sd_journal_log!(
                 4,
                 "ram_boost_value must be between 0.0 and 100.0 inclusive. Setting to 100.0"
@@ -117,8 +111,7 @@ fn parse_config(config: Result<impl Deref<Target = str>, io::Error>) -> Config {
                     config.limit()
                 }
                 Err(e) => {
-                    sd_journal_log!(3, "Error {e} when parsing config. Using default values")
-                        .unwrap_or(());
+                    sd_journal_log!(3, "Error {e} when parsing config. Using default values").unwrap_or(());
                     Config::default()
                 }
             }

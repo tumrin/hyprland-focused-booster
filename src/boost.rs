@@ -48,8 +48,7 @@ pub struct CpuValueStrings {
 const VRAM_CGROUP_NAMES: [&str; 2] = ["vram", "vidmem"];
 const RETRY_COUNT: i32 = 5;
 const RETRY_DURATION: Duration = Duration::from_millis(500);
-const ACCEPTED_ERRORS: [io::ErrorKind; 2] =
-    [io::ErrorKind::NotFound, io::ErrorKind::PermissionDenied];
+const ACCEPTED_ERRORS: [io::ErrorKind; 2] = [io::ErrorKind::NotFound, io::ErrorKind::PermissionDenied];
 
 static DMEM_VALUES: LazyLock<DmemValueStrings> = LazyLock::new(|| {
     parse_dmem_lines(
@@ -63,10 +62,7 @@ static DMEM_VALUES: LazyLock<DmemValueStrings> = LazyLock::new(|| {
 fn parse_dmem_lines(lines: Lines, config: &Config) -> DmemValueStrings {
     let (boost, revert): (Vec<String>, Vec<String>) = lines
         .filter_map(|line| {
-            if !VRAM_CGROUP_NAMES
-                .into_iter()
-                .any(|name| line.contains(name))
-            {
+            if !VRAM_CGROUP_NAMES.into_iter().any(|name| line.contains(name)) {
                 return None;
             }
 
@@ -110,9 +106,7 @@ fn parse_mem_lines(mem_file: &str, config: &Config) -> MemValueStrings {
     if let Some(capacity) = mem_capacity {
         MemValueStrings {
             revert: "0".to_string(),
-            boost: ((capacity
-                .parse::<f64>()
-                .expect("Failed to parse memory capacity")
+            boost: ((capacity.parse::<f64>().expect("Failed to parse memory capacity")
                 * 1024.0
                 * config.ram_boost_value as f64
                 * 0.01)
@@ -207,11 +201,7 @@ pub fn write_cgroup_dmem(path: &str, name: &str, op: Op) {
             break write;
         }
 
-        sd_journal_log!(
-            5,
-            "Could not write to dmem.low. Retrying {retry} / {RETRY_COUNT}."
-        )
-        .unwrap_or(());
+        sd_journal_log!(5, "Could not write to dmem.low. Retrying {retry} / {RETRY_COUNT}.").unwrap_or(());
         thread::sleep(RETRY_DURATION);
     };
 
@@ -240,11 +230,7 @@ pub fn write_cgroup(client: &Client, op: Op) {
         Err(e) => {
             // Skip writing to journal when previous process no longer exists.
             if !e.to_string().contains("No such process") {
-                sd_journal_log!(
-                    4,
-                    "Error when trying to find cgroup by pid: {pid} with error: {e}"
-                )
-                .unwrap_or(());
+                sd_journal_log!(4, "Error when trying to find cgroup by pid: {pid} with error: {e}").unwrap_or(());
             }
         }
     }
