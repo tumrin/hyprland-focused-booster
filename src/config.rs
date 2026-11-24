@@ -7,9 +7,9 @@ use systemd::sd_journal_log;
 const VRAM_BOOST_DEFAULT: bool = true;
 const RAM_BOOST_DEFAULT: bool = false;
 const CPU_BOOST_DEFAULT: bool = false;
-const VRAM_BOOST_VALUE_DEFAULT: f32 = 100.0;
-const RAM_BOOST_VALUE_DEFAULT: f32 = 100.0;
-const CPU_BOOST_VALUE_DEFAULT: i32 = 10_000;
+const VRAM_BOOST_VALUE_DEFAULT: f64 = 100.0;
+const RAM_BOOST_VALUE_DEFAULT: f64 = 100.0;
+const CPU_BOOST_VALUE_DEFAULT: i64 = 10_000;
 const DEBUG_LOGS_DEFAULT: bool = cfg!(debug_assertions);
 
 #[serde_inline_default]
@@ -23,11 +23,11 @@ pub struct Config {
     #[serde_inline_default(RAM_BOOST_DEFAULT)]
     pub ram_boost: bool,
     #[serde_inline_default(VRAM_BOOST_VALUE_DEFAULT)]
-    pub vram_boost_value: f32,
+    pub vram_boost_value: f64,
     #[serde_inline_default(RAM_BOOST_VALUE_DEFAULT)]
-    pub ram_boost_value: f32,
+    pub ram_boost_value: f64,
     #[serde_inline_default(CPU_BOOST_VALUE_DEFAULT)]
-    pub cpu_boost_value: i32,
+    pub cpu_boost_value: i64,
     #[serde_inline_default(DEBUG_LOGS_DEFAULT)]
     pub debug_logs: bool,
 }

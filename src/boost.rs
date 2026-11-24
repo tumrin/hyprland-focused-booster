@@ -72,10 +72,7 @@ fn parse_dmem_lines(lines: Lines, config: &Config) -> DmemValueStrings {
             let capacity = capacity.parse::<u64>();
             if let Ok(capacity) = capacity {
                 Some((
-                    format!(
-                        "{gpu} {}\n",
-                        (capacity as f64 * config.vram_boost_value as f64 * 0.01) as u64
-                    ),
+                    format!("{gpu} {}\n", (capacity as f64 * config.vram_boost_value * 0.01) as u64),
                     format!("{gpu} 0\n"),
                 ))
             } else {
@@ -108,7 +105,7 @@ fn parse_mem_lines(mem_file: &str, config: &Config) -> MemValueStrings {
             revert: "0".to_string(),
             boost: ((capacity.parse::<f64>().expect("Failed to parse memory capacity")
                 * 1024.0
-                * config.ram_boost_value as f64
+                * config.ram_boost_value
                 * 0.01)
                 .ceil() as u64)
                 .to_string(),
