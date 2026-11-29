@@ -1,4 +1,3 @@
-![GitHub Release](https://img.shields.io/github/v/release/tumrin/hyprland-focused-booster)
 ![AUR Version](https://img.shields.io/aur/version/hyprland-focused-booster)
 
 # Hyprland-focused-booster
