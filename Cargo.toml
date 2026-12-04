@@ -1,6 +1,6 @@
 [package]
 name = "hyprland-focused-booster"
-version = "0.2.0"
+version = "0.2.1"
 edition = "2024"
 
 [profile.release]
@@ -11,7 +11,7 @@ strip = "symbols"
 [dependencies]
 basic-toml = { version = "0.1.10", default-features = false }
 ctrlc = { version = "3.5.2", features = ["termination"] }
-hyprland = { version = "0.4.0-beta.3", default-features = false, features = [
+hyprland = { git = "https://github.com/romanstingler/hyprland-rs-next", rev = "7d5efed08c7ba28f134d31ff5fe57dba54ea6477", default-features = false, features = [
   "listener",
 ] }
 serde = { version = "1.0.229", default-features = false, features = ["derive"] }
