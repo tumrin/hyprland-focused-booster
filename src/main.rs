@@ -17,20 +17,11 @@ fn main() {
     // Initialize enabled write operations and enabled booster values with it
     LazyLock::force(&WRITE_OPERATIONS);
 
-    ctrlc::set_handler(move || {
-        if let Ok(prev_lock) = PREVIOUS_CLIENT.lock() {
-            if let Some(previous) = prev_lock.deref() {
-                write_cgroup(previous, Op::Revert);
-            } else {
-                sd_journal_log!(3, "Failed to revert previous PID dmem.low value").unwrap_or(());
-            }
-            process::exit(0);
-        }
-    })
-    .inspect_err(|e| {
-        sd_journal_log!(3, "{e}").unwrap_or(());
-    })
-    .expect("Failed to register interrupt handler");
+    ctrlc::set_handler(quit)
+        .inspect_err(|e| {
+            sd_journal_log!(3, "{e}").unwrap_or(());
+        })
+        .expect("Failed to register interrupt handler");
 
     let mut el = event_listener::EventListener::new();
     el.add_active_window_changed_handler(move |_w| {
@@ -72,10 +63,23 @@ fn main() {
         })
         .expect("Failed to start event listener");
 
+    sd_journal_log!(4, "Hyprland closed the socket. Shutting down.").unwrap_or(());
+
+    quit();
+}
+
+fn quit() {
     if let Ok(prev_lock) = PREVIOUS_CLIENT.lock() {
-        if let Some(prev) = prev_lock.deref() {
-            write_cgroup(prev, Op::Revert);
+        if let Some(previous) = prev_lock.deref() {
+            write_cgroup(previous, Op::Revert);
         }
         process::exit(0);
+    } else {
+        sd_journal_log!(
+            3,
+            "Failed to acquire lock for previous pid. Manual revert may be required"
+        )
+        .unwrap_or(());
+        process::exit(1);
     }
 }
