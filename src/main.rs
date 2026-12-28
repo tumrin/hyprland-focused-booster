@@ -17,7 +17,7 @@ fn main() {
     // Initialize enabled write operations and enabled booster values with it
     LazyLock::force(&WRITE_OPERATIONS);
 
-    ctrlc::set_handler(quit)
+    ctrlc::set_handler(|| quit(0))
         .inspect_err(|e| {
             sd_journal_log!(3, "{e}").unwrap_or(());
         })
@@ -57,23 +57,21 @@ fn main() {
             sd_journal_log!(4, "Failed to acquire lock on previous boosted pid").unwrap_or(());
         }
     });
-    el.start_listener()
-        .inspect_err(|e| {
-            sd_journal_log!(3, "{e}").unwrap_or(());
-        })
-        .expect("Failed to start event listener");
-
-    sd_journal_log!(4, "Hyprland closed the socket. Shutting down.").unwrap_or(());
-
-    quit();
+    if let Err(err) = el.start_listener() {
+        sd_journal_log!(3, "Event listener failed: {err}").unwrap_or(());
+        quit(1);
+    } else {
+        sd_journal_log!(4, "Hyprland closed the socket. Shutting down.").unwrap_or(());
+        quit(0);
+    }
 }
 
-fn quit() {
+fn quit(code: i32) {
     if let Ok(prev_lock) = PREVIOUS_CLIENT.lock() {
         if let Some(previous) = prev_lock.deref() {
             write_cgroup(previous, Op::Revert);
         }
-        process::exit(0);
+        process::exit(code);
     } else {
         sd_journal_log!(
             3,
