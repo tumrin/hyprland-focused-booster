@@ -93,7 +93,10 @@ impl Config {
 pub static CONFIG: LazyLock<Config> = LazyLock::new(|| {
     let path = xdg::BaseDirectories::new().find_config_file("hyprland-focused-booster.toml");
     if let Some(config_path) = path {
-        let config = fs::read_to_string(config_path);
+        let config = fs::read_to_string(&config_path);
+        if let Ok(path_str) = config_path.into_string() {
+            sd_journal_log!(5, "Loading config from {path_str}").unwrap_or(());
+        }
         parse_config(config)
     } else {
         sd_journal_log!(5, "Could not find config file. Using default config").unwrap_or(());
@@ -106,10 +109,7 @@ fn parse_config(config: Result<impl Deref<Target = str>, io::Error>) -> Config {
         Ok(config) => {
             let toml = basic_toml::from_str::<Config>(&config);
             match toml {
-                Ok(config) => {
-                    sd_journal_log!(5, "Using config from config file").unwrap_or(());
-                    config.limit()
-                }
+                Ok(config) => config.limit(),
                 Err(e) => {
                     sd_journal_log!(3, "Error {e} when parsing config. Using default values").unwrap_or(());
                     Config::default()
