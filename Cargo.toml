@@ -10,7 +10,9 @@ strip = "symbols"
 
 [dependencies]
 basic-toml = { version = "0.1.10", default-features = false }
-ctrlc = { version = "3.5.2", features = ["termination"] }
+ctrlc = { version = "3.5.2", features = [
+  "termination",
+], default-features = false }
 hyprland = { git = "https://github.com/romanstingler/hyprland-rs-next", rev = "7d5efed08c7ba28f134d31ff5fe57dba54ea6477", default-features = false, features = [
   "listener",
 ] }
