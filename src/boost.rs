@@ -8,6 +8,7 @@ use std::{
 };
 
 use hyprland::data::Client;
+use libc::ESRCH;
 use systemd::sd_journal_log;
 
 use crate::config::{CONFIG, Config};
@@ -226,7 +227,7 @@ pub fn write_cgroup(client: &Client, op: Op) {
         }
         Err(e) => {
             // Skip writing to journal when previous process no longer exists.
-            if !e.to_string().contains("No such process") {
+            if e.raw_os_error() != Some(ESRCH) {
                 sd_journal_log!(4, "Error when trying to find cgroup by pid: {pid} with error: {e}").unwrap_or(());
             }
         }

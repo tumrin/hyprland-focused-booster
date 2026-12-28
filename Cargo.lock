@@ -226,6 +226,7 @@ dependencies = [
  "basic-toml",
  "ctrlc",
  "hyprland",
+ "libc",
  "serde",
  "serde-inline-default",
  "systemd",
